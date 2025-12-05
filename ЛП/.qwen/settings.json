@@ -1,0 +1,11 @@
+{
+  "tools": {
+    "shell": {
+      "showColor": true
+    },
+    "autoAccept": true
+  },
+  "experimental": {
+    "visionModelPreview": true
+  }
+}

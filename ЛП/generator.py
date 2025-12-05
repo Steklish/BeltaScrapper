@@ -8,12 +8,11 @@ from pydantic import BaseModel, ValidationError
 
 # Assuming OpenRouterGenAI is in a file named open_router_gen.py
 # or is defined in the same scope.
-from open_router_gen import OpenRouterGenAI 
+from open_router_gen import OpenRouterGenAI
+from logger_config import get_logger
 
 RETRIES_COUNT = 5
-# Configure logging
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -142,15 +141,15 @@ Instructions:
                 logger.warning(error_msg)
                 
                 # Add the AI's bad response and the schema error to history
-                history.add("assistant", response_text)
+                history.add("assistant", response_text) # type: ignore
                 history.add("user", f"The JSON matched the syntax but failed schema validation. Errors: {e}. Fix the data structure.")
 
             except (json.JSONDecodeError, ValueError) as e:
-                error_msg = f"JSON Parsing Failed: {str(e)}. Response was: {cleaned_json if 'cleaned_json' in locals() else response_text}"
+                error_msg = f"JSON Parsing Failed: {str(e)}. Response was: {cleaned_json if 'cleaned_json' in locals() else response_text}" # type: ignore
                 logger.warning(error_msg)
                 
                 # Add the AI's bad response and our error message to history
-                history.add("assistant", response_text)
+                history.add("assistant", response_text) # type: ignore
                 history.add("user", f"Your response was not valid JSON. Error: {e}. Fix the formatting and try again.")
 
             except Exception as e:
@@ -177,7 +176,7 @@ if __name__ == "__main__":
             prompt="A legendary fire sword", 
             language="Spanish"
         )
-        print("\nSUCCESS:")
-        print(item.model_dump_json(indent=2))
+        logger.info("\nSUCCESS:")
+        logger.info(item.model_dump_json(indent=2))
     except Exception as e:
-        print(f"FAILED: {e}")
+        logger.error(f"FAILED: {e}")

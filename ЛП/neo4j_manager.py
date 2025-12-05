@@ -1,31 +1,17 @@
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 from neo4j import GraphDatabase
 import logging
-from schemas import *
+from schemas import KnowledgeGraph
 from entity_normalizer import EntityNameNormalizer
+import sqlite3
 
 class Neo4jGraphManager:
     def __init__(self, uri: str, auth: tuple, sqlite_db_path: str = "entities.db"):
         self.driver = GraphDatabase.driver(uri, auth=auth)
         self.logger = logging.getLogger("Neo4jManager")
         self.entity_normalizer = EntityNameNormalizer(sqlite_db_path)
-
-    def init_sqlite_db(self):
-        """Initialize the SQLite database and create the entities table if it doesn't exist."""
-        conn = sqlite3.connect(self.sqlite_db_path)
-        cursor = conn.cursor()
-
-        # Create table to store only normalized entity names for matching
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS entities (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT NOT NULL UNIQUE,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-        ''')
-
-        conn.commit()
-        conn.close()
+        self.sqlite_db_path = sqlite_db_path
+        
 
     def close(self):
         self.driver.close()
@@ -80,16 +66,11 @@ class Neo4jGraphManager:
             safe_name = self._sanitize(entity.name)
             props_str = self._build_entity_props_str(entity)
 
-            # FIX: We moved the label setting INSIDE the ON CREATE/ON MATCH clauses.
-            # logic:
-            # 1. Find node by name.
-            # 2. If it's new (ON CREATE): Set the Label AND the entity properties.
-            # 3. If it exists (ON MATCH): Ensure the Label is applied (e.g. if Kasyanov didn't have :Person before, he gets it now).
-
+            # Update: ON MATCH now updates properties too
             query = (
                 f"MERGE (n {{name: {safe_name}}}) "
                 f"ON CREATE SET n:{entity.label}, n += {props_str} "
-                f"ON MATCH SET n:{entity.label}"
+                f"ON MATCH SET n:{entity.label}, n += {props_str}"
             )
             queries.append(query)
 
@@ -97,15 +78,25 @@ class Neo4jGraphManager:
         for rel in graph_data.relationships:
             source_safe = self._sanitize(rel.source)
             target_safe = self._sanitize(rel.target)
-            props_str = self._build_rel_props_str(rel)
+            
+            # Extract properties individually for custom handling
+            reasoning_val = self._sanitize(rel.reasoning) if rel.reasoning else "null"
+            context_val = self._sanitize(rel.context) if rel.context else "null"
+            source_file_val = self._sanitize(rel.source_file) if rel.source_file else "null"
 
-            props_cypher = f" {props_str}" if props_str != "{}" else ""
-
-            # FIX: Split MATCH into two lines to avoid Cartesian Product warning
+            # Merge on TYPE only (not properties), then accumulate evidence
             query = (
                 f"MATCH (a {{name: {source_safe}}}) "
                 f"MATCH (b {{name: {target_safe}}}) "
-                f"MERGE (a)-[r:{rel.type}{props_cypher}]->(b)"
+                f"MERGE (a)-[r:{rel.type}]->(b) "
+                f"ON CREATE SET "
+                f"r.reasoning = {reasoning_val}, "
+                f"r.context = {context_val}, "
+                f"r.source_files = [{source_file_val}], "
+                f"r.created_at = timestamp() "
+                f"ON MATCH SET "
+                f"r.source_files = CASE WHEN {source_file_val} IN r.source_files THEN r.source_files ELSE r.source_files + {source_file_val} END, "
+                f"r.updated_at = timestamp()"
             )
             queries.append(query)
             

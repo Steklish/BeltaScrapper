@@ -8,6 +8,14 @@ from urllib.parse import urlencode, urljoin, urlparse
 from bs4 import BeautifulSoup
 import uuid
 from datetime import datetime, timedelta
+import logging
+
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
 
 def sanitize_filename(name):
     # Replace common problematic whitespace
@@ -81,7 +89,7 @@ def get_pages_links(search_url):
         page_links = []
         if pages_container:
             links_tags = pages_container.find_all('a')
-            # print(pages_container)
+            # logger.debug(pages_container)
             for item in links_tags:
                 page_links.append("http://belta.by" + str(item['href']))
         
@@ -90,18 +98,18 @@ def get_pages_links(search_url):
         #     if a_tag:
         #         links_extracted.append(a_tag['href'])
         
-        # print(*page_links, sep="\n")
-        print(f"Total pages found: {len(page_links)}")
+        # logger.debug(*page_links, sep="\n")
+        logger.info(f"Total pages found: {len(page_links)}")
         return page_links
-        # print(type(links), links, sep="\n")
+        # logger.debug(type(links), links, sep="\n")
 
     except requests.exceptions.RequestException as e:
-        print("Request failed:", e)
+        logger.error(f"Request failed: {e}")
         return []
     
     
 def get_article_links(page_url):
-    # print(f"⚠️ Getting {page_url}")
+    # logger.debug(f"⚠️ Getting {page_url}")
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
     }
@@ -117,11 +125,11 @@ def get_article_links(page_url):
         for link in links:
             if link:
                 articles_links.add(link['href'])
-        print(f"Articles found for page {len(articles_links)}")
+        logger.info(f"Articles found for page {len(articles_links)}")
         return list(articles_links)
 
     except requests.exceptions.RequestException as e:
-        print("Request failed:", e)
+        logger.error(f"Request failed: {e}")
         return []
 
 
@@ -138,7 +146,7 @@ def download_image(img_url, base_url, save_dir="images"):
             f.write(img_data)
         return os.path.join(save_dir, img_name)
     except Exception as e:
-        print(f"Failed to download {img_url}: {e}")
+        logger.error(f"Failed to download {img_url}: {e}")
         return None
 
 def html_to_markdown_with_local_images(html_str: str, base_url: str, md_img_dir: str = "images") -> str:
@@ -170,7 +178,7 @@ def html_to_markdown_with_local_images(html_str: str, base_url: str, md_img_dir:
             img['src'] = os.path.join(md_img_dir, filename)
             
         except Exception as e:
-            print(f"⚠️ Failed to download image {full_url}: {e}")
+            logger.warning(f"⚠️ Failed to download image {full_url}: {e}")
 
     # Convert to Markdown
     return md(str(soup), heading_style="ATX")
@@ -196,7 +204,7 @@ def save_page_content(url, folder):
                 f.write(mark_down_content)
 
     except requests.exceptions.RequestException as e:
-        print("Request failed:", e)
+        logger.error(f"Request failed: {e}")
         return []
 
 
@@ -204,8 +212,8 @@ def save_page_content(url, folder):
 
 def download_all_from_period(from_day="01.12.2024", to_day="01.12.2024", worker_count=10, worker_timeout=0.0):
     url = build_belta_url(from_day=from_day, to_day=to_day)
-    print(f"⏩ Proccessing {from_day}")
-    print(f"⏩ Using URL {url}")
+    logger.info(f"⏩ Proccessing {from_day}")
+    logger.info(f"⏩ Using URL {url}")
     
     pages = get_pages_links(url)
     total_links = []
@@ -217,16 +225,16 @@ def download_all_from_period(from_day="01.12.2024", to_day="01.12.2024", worker_
     for page in pages:
         total_links += get_article_links(page)
         
-    print(f"total links found: {len(total_links)}")
+    logger.info(f"total links found: {len(total_links)}")
     
     
     def fetch_article(url):
         try:
             save_page_content(url, folder_name)
-            print(f"✅ Fetched {url}")
+            logger.info(f"✅ Fetched {url}")
         except Exception as e:
-            print(f"❌ Error fetching {url}")
-            print(e)
+            logger.error(f"❌ Error fetching {url}")
+            logger.error(e)
         time.sleep(worker_timeout)
         
     # Delegate tasks to N worker threads

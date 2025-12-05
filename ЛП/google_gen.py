@@ -7,9 +7,9 @@ import google.generativeai as genai
 from google.generativeai import types
 from google.api_core import exceptions as google_exceptions
 
-# Configure logging
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
+from logger_config import get_logger
+
+logger = get_logger(__name__)
 
 load_dotenv(override=True)
 
@@ -132,12 +132,12 @@ if __name__ == "__main__":
         # Assumes GEMINI_API_KEY and GEMINI_MODEL are set in .env
         ai = GoogleGenAI() 
         
-        print("Sending request to Gemini...")
+        logger.info("Sending request to Gemini...")
         response = ai.complete(
             system_prompt="You are a JSON robot.",
             user="Generate a JSON object for a car."
         )
-        print(f"\nResponse:\n{response}")
+        logger.info(f"\nResponse:\n{response}")
         
     except Exception as err:
-        print(f"Failed to generate: {err}")
+        logger.error(f"Failed to generate: {err}")

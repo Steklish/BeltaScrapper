@@ -2,6 +2,10 @@ import os
 import re
 import sys
 import chardet
+import logging
+from logger_config import get_logger
+
+logger = get_logger(__name__)
 
 def contains_both_words(filepath, word1, word2):
     """
@@ -39,7 +43,7 @@ def main():
         for filename in filenames:
             filepath = os.path.join(dirpath, filename)
             if contains_both_words(filepath, word1, word2):
-                print(os.path.abspath(filepath))
+                logger.info(os.path.abspath(filepath))
 
 if __name__ == "__main__":
     main()

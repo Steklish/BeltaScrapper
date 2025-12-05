@@ -5,9 +5,9 @@ import requests
 from typing import Optional, List, Dict, Any
 from dotenv import load_dotenv
 
-# Configure logging
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
+from logger_config import get_logger
+
+logger = get_logger(__name__)
 
 load_dotenv(override=True)
 
@@ -134,13 +134,13 @@ if __name__ == "__main__":
         # Assumes server is running at localhost:8080
         ai = LlamaCppGenAI() 
         
-        print("Sending request to local Llama...")
+        logger.info("Sending request to local Llama...")
         response = ai.complete(
             system_prompt="You are a minimalist poet.",
             user="Write a poem about rust (the metal)."
         )
-        print(f"\nResponse:\n{response}")
+        logger.info(f"\nResponse:\n{response}")
         
     except Exception as err:
-        print(f"Failed to generate: {err}")
-        print("Ensure 'llama-server' is running. Example: ./llama-server -m model.gguf --port 8080")
+        logger.error(f"Failed to generate: {err}")
+        logger.error("Ensure 'llama-server' is running. Example: ./llama-server -m model.gguf --port 8080")

@@ -5,9 +5,9 @@ import requests
 from typing import Optional, List, Dict, Any, Union
 from dotenv import load_dotenv
 
-# Configure logging
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
+from logger_config import get_logger
+
+logger = get_logger(__name__)
 
 load_dotenv(override=True)
 
@@ -139,7 +139,7 @@ if __name__ == "__main__":
             system_prompt="You are a helpful coding assistant.",
             user="Write a hello world in Python."
         )
-        print(f"\nResponse:\n{response}")
+        logger.info(f"\nResponse:\n{response}")
         
     except Exception as err:
-        print(f"Failed to generate: {err}")
+        logger.error(f"Failed to generate: {err}")

@@ -12,16 +12,16 @@ from google_gen import GoogleGenAI
 from neo4j_manager import Neo4jGraphManager
 from nebula_manager import NebulaGraphManager
 from entity_normalizer import EntityNameNormalizer
-from schemas import *
+from schemas import KnowledgeGraph
+from logger_config import get_logger
 
-# Logging Setup
-logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
+logger = get_logger(__name__)
 
 # Load Spacy
 try:
     nlp = spacy.load("ru_core_news_lg")
 except OSError:
-    logging.warning("Spacy model 'ru_core_news_lg' not found. Please install it using: python -m spacy download ru_core_news_lg")
+    logger.warning("Spacy model 'ru_core_news_lg' not found. Please install it using: python -m spacy download ru_core_news_lg")
     # Fallback to prevent crash if not installed, though detection will fail
     nlp = None 
 
@@ -29,11 +29,19 @@ except OSError:
 generator = Generator(client=GoogleGenAI())
 normalizer = EntityNameNormalizer()
 neo = Neo4jGraphManager(uri="bolt://localhost:7687", auth=("neo4j", "11111111"))
+
+# Ensure indexes exist to prevent duplication race conditions
+try:
+    neo.create_indexes()
+except Exception as e:
+    logger.warning(f"Could not create indexes: {e}")
+
+
 # Configure Nebula (using defaults/placeholders as requested)
-nebula = NebulaGraphManager(
-    address="127.0.0.1", port=9669, 
-    user="root", password="nebula", space="knowledge_graph"
-)
+# nebula = NebulaGraphManager(
+#     address="127.0.0.1", port=9669, 
+#     user="root", password="nebula", space="knowledge_graph"
+# )
 
 def detect_names(text: str) -> list[str]:
     """Detect potential entity names in the text using Spacy."""
@@ -46,7 +54,7 @@ def detect_names(text: str) -> list[str]:
     doc = nlp(text)
     # Extract entities relevant for context lookup (Person, Org, GPE, Loc)
     names = set([ent.text for ent in doc.ents if ent.label_ in ["PER", "ORG", "LOC", "GPE"]])
-    return list(names)
+    return list(set(names))
 
 def get_KG_from_text(text, context_info=""):
     # LLM generates pydantic schema 
@@ -94,7 +102,7 @@ def get_KG_from_text(text, context_info=""):
 def process_file(filename):
     clean_filename = filename.strip()
     if not os.path.exists(clean_filename):
-        logging.error(f"File not found: {clean_filename}")
+        logger.error(f"File not found: {clean_filename}")
         return
 
     try:
@@ -113,7 +121,7 @@ def process_file(filename):
             context_str = "\n### СПРАВОЧНАЯ ИНФОРМАЦИЯ (КОНТЕКСТ):\n"
             for match in context_matches:
                 context_str += f"- {match['original_name']} -> {match['matched_name']}: {match['description']}\n"
-            logging.info(f"Found {len(context_matches)} context items for {clean_filename}")
+            logger.info(f"Found {len(context_matches)} context items for {clean_filename}")
 
         # 2. Pipeline: Generate KG
         res = get_KG_from_text(text, context_str)
@@ -123,7 +131,7 @@ def process_file(filename):
         res = normalizer.normalize_entity_names(res)
         
         # Inject source file info into relationships
-        for rel in res.relationships:
+        for rel in res.relationships: # type: ignore
             rel.source_file = clean_filename
             if not rel.reasoning and rel.context: 
                 rel.reasoning = rel.context # Fallback if model put reasoning in context
@@ -132,27 +140,27 @@ def process_file(filename):
         # pprint(res.model_dump(), indent=2) 
         
         # 4. Pipeline: Save to Databases
-        logging.info(f"Saving to Neo4j: {clean_filename}")
-        neo.execute_graph(res)
-        
-        logging.info(f"Saving to Nebula: {clean_filename}")
-        nebula.execute_graph(res)
+        logger.info(f"Saving to Neo4j: {clean_filename}")
+        neo.execute_graph(res) # type: ignore
+
+        logger.info(f"Saving to Nebula: {clean_filename}")
+        # nebula.execute_graph(res)
 
         # 5. Pipeline: Save Cypher to file
         with open(f"kg.cypher", "a", encoding="utf-8") as f:
-            q = neo.generate_cypher(res)
+            q = neo.generate_cypher(res) # type: ignore
             f.write(f"// From file: {clean_filename}\n")
             for i in q:
                 f.write(i + "\n")
             
     except Exception as e:
-        logging.error(f"Error processing file {clean_filename}: {e}", exc_info=True)
+        logger.error(f"Error processing file {clean_filename}: {e}", exc_info=True)
         return
    
 @measure_time
 def load_from_list(filename):
     if not os.path.exists(filename):
-        logging.error(f"List file not found: {filename}")
+        logger.error(f"List file not found: {filename}")
         return
 
     with open(filename, "r", encoding="utf-8") as f:
@@ -165,10 +173,15 @@ if __name__ == "__main__":
     # Clear DB if needed, or keeping persistent. 
     # neo.clear_entities_db() # Warning: This wipes the normalizer DB too! Use with caution.
     
+    # Determine the directory where this script is located
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    
     # Run
-    # process_file("./info.md")
-    load_from_list("./both.txt")
+    # Construct absolute path to info.md
+    info_md_path = os.path.join(script_dir, "info.md")
+    # process_file(info_md_path)
+    load_from_list(os.path.join(script_dir, "both.txt"))
     
     # Cleanup
     neo.close()
-    nebula.close()
+    # nebula.close()
