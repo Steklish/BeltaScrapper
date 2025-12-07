@@ -9,3 +9,5 @@ _*
 *.zip
 *.7z
 data
+ЛП/.env
+.log

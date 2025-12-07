@@ -1,4 +1,5 @@
 import concurrent.futures
+from concurrent.futures import ThreadPoolExecutor
 import re
 import time
 from markdownify import markdownify as md
@@ -9,13 +10,24 @@ from bs4 import BeautifulSoup
 import uuid
 from datetime import datetime, timedelta
 import logging
+from tqdm import tqdm
 
-# Configure logging
+# Configure logging - send all messages to file, only errors/warnings to console to avoid interfering with progress bar
 logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+    level=logging.WARNING,  # Set basic level to WARNING to reduce console output
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+    handlers=[
+        logging.FileHandler('scraping.log', encoding='utf-8'),  # Log to file with UTF-8 encoding
+    ]
 )
 logger = logging.getLogger(__name__)
+
+# Add console handler for ERROR and CRITICAL messages only
+console_handler = logging.StreamHandler()
+console_handler.setLevel(logging.ERROR)  # Only show errors and critical messages on console
+console_formatter = logging.Formatter('%(levelname)s - %(message)s')
+console_handler.setFormatter(console_formatter)
+logger.addHandler(console_handler)
 
 def sanitize_filename(name):
     # Replace common problematic whitespace
@@ -99,7 +111,7 @@ def get_pages_links(search_url):
         #         links_extracted.append(a_tag['href'])
         
         # logger.debug(*page_links, sep="\n")
-        logger.info(f"Total pages found: {len(page_links)}")
+        # Removed logging to prevent interference with progress bar
         return page_links
         # logger.debug(type(links), links, sep="\n")
 
@@ -156,7 +168,7 @@ def get_article_links(page_url):
         for link in links:
             if link:
                 articles_links.add(link['href'])
-        logger.info(f"Articles found for page {len(articles_links)}")
+        # Removed logging to prevent interference with progress bar
         return list(articles_links)
 
     except requests.exceptions.RequestException as e:
@@ -227,15 +239,38 @@ def save_page_content(url, folder):
         # with open("page.html", "w", encoding="utf-8") as f:
         #     f.write(response.text)
         title = soup.find('title')
-        title = sanitize_filename(str(title.contents[0])) if title else f"no_title_{uuid.uuid1()}"
+        title = sanitize_filename(str(title.contents[0])) if title else f"no_title_{uuid.uuid4()}"
+
+        # Ensure the title is not too long for OS limitations
+        if len(title) > 200:  # Windows has path limitations
+            title = title[:200]
+
         content = soup.find('div', class_="text_block")
         if content:
             mark_down_content = md(str(content), heading_style="ATX")
-            with open(f"{folder}/{title}.md", "w", encoding="utf-8") as f:
+
+            # Create the file path safely
+            file_path = os.path.join(folder, f"{title}.md")
+
+            # Handle potential file name conflicts by appending a number
+            counter = 1
+            original_file_path = file_path
+            while os.path.exists(file_path):
+                name, ext = os.path.splitext(original_file_path)
+                file_path = f"{name}_{counter}{ext}"
+                counter += 1
+
+            with open(file_path, "w", encoding="utf-8") as f:
                 f.write(mark_down_content)
 
     except requests.exceptions.RequestException as e:
         logger.error(f"Request failed: {e}")
+        return []
+    except OSError as e:
+        logger.error(f"OS error saving file: {e}")
+        return []
+    except Exception as e:
+        logger.error(f"Unexpected error in save_page_content: {e}")
         return []
 
 
@@ -243,8 +278,8 @@ def save_page_content(url, folder):
 
 def download_all_from_period(from_day="01.12.2024", to_day="01.12.2024", worker_count=10, worker_timeout=0.0):
     url = build_belta_url(from_day=from_day, to_day=to_day)
-    logger.info(f"⏩ Proccessing {from_day}")
-    logger.info(f"⏩ Using URL {url}")
+    logger.debug(f"Processing {from_day}")
+    logger.debug(f"Using URL {url}")
 
     pages = get_pages_links(url)
     total_links = []
@@ -253,8 +288,8 @@ def download_all_from_period(from_day="01.12.2024", to_day="01.12.2024", worker_
     date_parts = from_day.split('.')
     year = date_parts[2] if len(date_parts) == 3 else "unknown_year"
 
-    # Create year directory
-    year_dir = f"./{year}"
+    # Create data/year directory
+    year_dir = f"./data/{year}"
     os.makedirs(year_dir, exist_ok=True)
 
     # Create date-specific directory (e.g., 10.10.2011)
@@ -265,16 +300,14 @@ def download_all_from_period(from_day="01.12.2024", to_day="01.12.2024", worker_
     for page in pages:
         total_links += get_article_links(page)
 
-    logger.info(f"total links found: {len(total_links)}")
+    logger.debug(f"Total links found: {len(total_links)}")
 
 
     def fetch_article(url):
         try:
             save_page_content(url, date_dir)
-            logger.info(f"✅ Fetched {url}")
         except Exception as e:
-            logger.error(f"❌ Error fetching {url}")
-            logger.error(e)
+            logger.error(f"Error fetching {url}: {e}")
         time.sleep(worker_timeout)
 
     # Delegate tasks to N worker threads
@@ -285,15 +318,33 @@ def download_all_from_period(from_day="01.12.2024", to_day="01.12.2024", worker_
 
     
 
-# print(url)
+# logger.debug(url)
 
-start_date = "01.01.2011"
-end_date = "01.01.2011"
-dates = generate_date_strings(start_date, end_date)
-for d in dates:
-    # time.sleep(5)
+def process_single_date(date):
+    """Wrapper function to process a single date"""
     download_all_from_period(
-        from_day=d, 
-        to_day=d, 
+        from_day=date,
+        to_day=date,
         worker_count=3
     )
+    return date
+
+start_date = "01.01.2011"
+end_date = "01.01.2012"  # Changed to process 5 days for better progress visualization
+dates = generate_date_strings(start_date, end_date)
+
+# Process dates in parallel while maintaining progress bar
+with ThreadPoolExecutor(max_workers=min(len(dates), 5)) as executor:
+    # Submit all tasks
+    futures = {executor.submit(process_single_date, date): date for date in dates}
+
+    # Create progress bar and update as tasks complete
+    with tqdm(total=len(dates), desc="Processing dates", unit="date") as pbar:
+        for future in concurrent.futures.as_completed(futures):
+            date = futures[future]
+            try:
+                result = future.result()
+                pbar.update(1)  # Update progress bar when a date is completed
+            except Exception as e:
+                logger.error(f"Error processing date {date}: {e}")
+                pbar.update(1)  # Still update progress even if there's an error
