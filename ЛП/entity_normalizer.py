@@ -3,6 +3,7 @@ import os
 from difflib import SequenceMatcher
 import logging
 from typing import Optional, Set
+from schemas import KnowledgeGraph
 
 
 class EntityNameNormalizer:
@@ -25,6 +26,7 @@ class EntityNameNormalizer:
             CREATE TABLE IF NOT EXISTS entities (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL UNIQUE,
+                description TEXT,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         ''')
@@ -110,10 +112,16 @@ class EntityNameNormalizer:
 
         try:
             # Use INSERT OR IGNORE to handle duplicates - only store name now
-            cursor.execute(
-                "INSERT OR IGNORE INTO entities (name) VALUES (?)",
-                (normalized_name,)
-            )
+            if description:
+                cursor.execute(
+                    "INSERT OR IGNORE INTO entities (name, description) VALUES (?, ?)",
+                    (normalized_name, description)
+                )
+            else:
+                cursor.execute(
+                    "INSERT OR IGNORE INTO entities (name) VALUES (?)",
+                    (normalized_name,)
+                )
 
             conn.commit()
 
@@ -127,14 +135,13 @@ class EntityNameNormalizer:
 
     def get_relevant_context(self, names: list[str], threshold: float = 0.8) -> list[dict]:
         """
-        Search for entities in the DB that match the provided names.
-        Since descriptions are now stored separately from the graph, this method simply confirms existence.
-        Returns a list of dicts: [{'name': 'Original Name', 'match': 'Matched Name'}, ...]
+        Search for entities in the DB that match the provided names with similarity scoring.
+        Returns matched entities with their descriptions for use in LLM prompts.
+        Returns a list of dicts: [{'original_name': '...', 'matched_name': '...', 'description': '...'}, ...]
         """
         if not names:
             return []
 
-        # We only need to check if entities exist, not their descriptions
         results = []
         normalized_inputs = {name: self.normalize_name(name) for name in names}
 
@@ -142,14 +149,23 @@ class EntityNameNormalizer:
             best_match = self.get_similar_entity(input_name, threshold)
 
             if best_match:
+                # Retrieve description for the matched entity from DB
+                conn = sqlite3.connect(self.sqlite_db_path)
+                cursor = conn.cursor()
+                cursor.execute("SELECT description FROM entities WHERE name = ?", (best_match,))
+                row = cursor.fetchone()
+                description = row[0] if row and row[0] else None
+                conn.close()
+
                 results.append({
                     "original_name": input_name,
-                    "matched_name": best_match
+                    "matched_name": best_match,
+                    "description": description
                 })
 
         return results
 
-    def normalize_entity_names(self, graph_data) -> object:
+    def normalize_entity_names(self, graph_data) -> KnowledgeGraph:
         """Normalize entity names (to lowercase) and use fuzzy matching to merge similar entities."""
         name_mapping = {}
 
@@ -161,9 +177,13 @@ class EntityNameNormalizer:
             if similar_name:
                 name_mapping[entity.name] = similar_name
                 self.logger.info(f"Merged entity '{entity.name}' with existing entity '{similar_name}'")
+                # Add description if it exists and is not already in DB
+                if entity.description:
+                    self.add_entity_description(similar_name, entity.description)
             else:
                 normalized_name = self.normalize_name(entity.name)
-                self.add_entity_to_db(entity.name)  # Description is no longer stored in entities
+                # Add entity with its description to the database
+                self.add_entity_to_db(entity.name, entity.description)
                 name_mapping[entity.name] = normalized_name
 
         # Update entity names based on the mapping
@@ -180,6 +200,32 @@ class EntityNameNormalizer:
 
         return graph_data
 
+    def add_entity_description(self, name: str, description: str):
+        """
+        Add description to an entity in the database only if it doesn't have one already.
+        """
+        conn = sqlite3.connect(self.sqlite_db_path)
+        cursor = conn.cursor()
+
+        try:
+            # Check if the entity already has a description
+            cursor.execute("SELECT description FROM entities WHERE name = ?", (self.normalize_name(name),))
+            row = cursor.fetchone()
+
+            if row is None or row[0] is None:
+                # Only update if the description is currently NULL or doesn't exist
+                cursor.execute(
+                    "UPDATE entities SET description = ? WHERE name = ? AND (description IS NULL OR description = '')",
+                    (description, self.normalize_name(name))
+                )
+                conn.commit()
+                self.logger.info(f"Added description for entity '{name}'")
+            else:
+                self.logger.info(f"Entity '{name}' already has a description, skipping update")
+        except Exception as e:
+            self.logger.error(f"Error adding description to entity: {e}")
+        finally:
+            conn.close()
 
     def clear_entities_db(self):
         """Clear all entities from the SQLite database."""

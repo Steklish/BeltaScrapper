@@ -1,4 +1,5 @@
 import logging
+import os
 import sys
 from typing import Optional
 
@@ -41,7 +42,7 @@ class LoggerConfig:
         
         # Add file handler if specified
         if log_file:
-            file_handler = logging.FileHandler(log_file)
+            file_handler = logging.FileHandler(log_file, encoding='utf-8')
             file_handler.setFormatter(formatter)
             root_logger.addHandler(file_handler)
         
@@ -62,4 +63,5 @@ def get_logger(name: str) -> logging.Logger:
     return logging.getLogger(name)
 
 # Set up default logging configuration
+os.mkdir('log') if not os.path.exists('log') else None
 LoggerConfig.setup_logging(log_file='./log/application.log')

@@ -5,7 +5,7 @@ class Entity(BaseModel):
     name: str = Field(description="Unique identifier (e.g., 'Mikhail Kasyanov', 'Prime Minister').")
     label: str = Field(description="Type: Person, Organization, Role, Country, Event.")
     # Specific fields for entity properties
-    description: Optional[str] = Field(default=None, description="Context of the entity (e.g., 'political background').")
+    description: Optional[str] = Field(default=None, description="Time independant context of the entity (e.g., 'political background').")
     # Note: Descriptions should not  be stored in graph entities
 
 class Relationship(BaseModel):

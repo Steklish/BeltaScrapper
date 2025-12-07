@@ -11,7 +11,7 @@ from pydantic import BaseModel, ValidationError
 from open_router_gen import OpenRouterGenAI
 from logger_config import get_logger
 
-RETRIES_COUNT = 5
+RETRIES_COUNT = 8
 logger = get_logger(__name__)
 
 T = TypeVar("T", bound=BaseModel)

@@ -121,21 +121,73 @@ class Neo4jGraphManager:
             queries.append(query)
 
         return queries
-
-    def execute_graph(self, graph_data: 'KnowledgeGraph', src_filename):
-        # Process the graph data to normalize entity names and check for similar entities
+    
+    def _get_relationship_properties(self, rel) -> Dict[str, Any]:
+        # Use Pydantic's built-in serialization
+        if hasattr(rel, 'model_dump'):
+            # Pydantic v2
+            props = rel.model_dump(exclude_unset=True, exclude_none=True)
+        else:
+            # Pydantic v1 fallback
+            props = rel.dict(exclude_unset=True, exclude_none=True)
+        
+        # Remove relationship structure fields
+        for key in ["source", "target", "type"]:
+            props.pop(key, None)
+        
+        return props
+    
+    def execute_graph(self, graph_data: 'KnowledgeGraph', src_filename: Optional[str] = None):
         processed_graph_data = self.entity_normalizer.normalize_entity_names(graph_data)
 
-        commands = self.generate_cypher(processed_graph_data, src_filename) # type: ignore
-
         with self.driver.session() as session:
-            for cmd in commands:
+            # --- STEP 1: Create nodes ---
+            for entity in processed_graph_data.entities:
+                query = """
+                MERGE (n {name: $name})
+                ON CREATE SET n:`%s`
+                """ % entity.label
+
                 try:
-                    session.run(cmd) # type: ignore
-                    self.logger.info(f"SUCCESS: {cmd[:50]}...")
+                    session.run(query, name=entity.name) # type: ignore
+                    self.logger.info(f"Created/merged entity: {entity.name}")
                 except Exception as e:
-                    self.logger.error(f"Failed to run query: {cmd}\nError: {e}")
-                    self.logger.error(f"ERROR: {e}")
+                    self.logger.error(f"Failed to create entity {entity.name}: {e}")
+
+            # --- STEP 2: Create relationships ---
+            for rel in processed_graph_data.relationships:
+                rel_props = self._get_relationship_properties(rel)
+
+                query = f"""
+                MATCH (a {{name: $source}})
+                MATCH (b {{name: $target}})
+                MERGE (a)-[r:`{rel.type}`]->(b)
+                ON CREATE SET 
+                    r += $props,
+                    r.source_files = CASE WHEN $src_file IS NULL THEN [] ELSE [$src_file] END,
+                    r.created_at = timestamp()
+                ON MATCH SET 
+                    r += $props,
+                    r.source_files = CASE 
+                        WHEN $src_file IS NULL THEN r.source_files
+                        WHEN $src_file IN r.source_files THEN r.source_files
+                        ELSE r.source_files + $src_file
+                    END,
+                    r.updated_at = timestamp()
+                """
+
+                params = {
+                    "source": rel.source,
+                    "target": rel.target,
+                    "props": rel_props,
+                    "src_file": src_filename
+                }
+
+                try:
+                    session.run(query, params) # type: ignore
+                    self.logger.info(f"Created/merged relationship: {rel.source} -[{rel.type}]-> {rel.target}")
+                except Exception as e:
+                    self.logger.error(f"Failed to create relationship {rel.source} -[{rel.type}]-> {rel.target}: {e}")
 
     def clear_entities_db(self):
         """Clear all entities from the SQLite database using the entity normalizer."""
