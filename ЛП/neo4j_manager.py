@@ -19,6 +19,7 @@ class Neo4jGraphManager:
     def _sanitize(self, val: Any) -> str:
         if isinstance(val, str):
             safe_str = val.replace("'", "\\'")
+            safe_str.lower()
             return f"'{safe_str}'"
         elif isinstance(val, bool):
             return "true" if val else "false"
@@ -37,33 +38,48 @@ class Neo4jGraphManager:
         return "{" + ", ".join(entries) + "}"
 
     def _build_rel_props_str(self, rel) -> str:
-        # Build properties string from the specific relationship fields
+    # Get only public data attributes (exclude private, methods, properties)
         props_dict = {}
-        if rel.context is not None:
-            props_dict["context"] = rel.context
-        if rel.reasoning is not None:
-            props_dict["reasoning"] = rel.reasoning
-        if rel.source_file is not None:
-            props_dict["source_file"] = rel.source_file
-        if rel.start_date is not None:
-            props_dict["start_date"] = rel.start_date
-        if rel.end_date is not None:
-            props_dict["end_date"] = rel.end_date
-        if rel.date is not None:
-            props_dict["date"] = rel.date
+        for attr_name in dir(rel):
+            if (attr_name.startswith('_') or           # Skip private attributes
+                callable(getattr(rel, attr_name)) or   # Skip methods
+                attr_name in {'__dict__', '__class__'}): # Skip special dunder attrs
+                continue
+                
+            attr_value = getattr(rel, attr_name)
+            if attr_value is not None:
+                props_dict[attr_name] = attr_value
+        
+        if not props_dict:
+            return ""
+        
+        # Cypher props string for parameter binding
+        props_str = ", ".join(f'{k}: ${k}' for k in props_dict)
+        return props_str
 
-        return self._build_props_str(props_dict)
 
-    def _build_entity_props_str(self, entity) -> str:
-        # Build properties string from the specific entity fields
-        # Note: Descriptions should be stored in a separate glossary, not in entities
+
+    def _build_entity_props_str(self, rel) -> str:
+    # Get only public data attributes (exclude private, methods, properties)
         props_dict = {}
-        if entity.context is not None:
-            props_dict["context"] = entity.context
+        for attr_name in dir(rel):
+            if (attr_name.startswith('_') or           # Skip private attributes
+                callable(getattr(rel, attr_name)) or   # Skip methods
+                attr_name in {'__dict__', '__class__'}): # Skip special dunder attrs
+                continue
+                
+            attr_value = getattr(rel, attr_name)
+            if attr_value is not None:
+                props_dict[attr_name] = attr_value
+        
+        if not props_dict:
+            return ""
+        
+        # Cypher props string for parameter binding
+        props_str = ", ".join(f'{k}: ${k}' for k in props_dict)
+        return props_str
 
-        return self._build_props_str(props_dict)
-
-    def generate_cypher(self, graph_data: 'KnowledgeGraph') -> List[str]:
+    def generate_cypher(self, graph_data: 'KnowledgeGraph', src_filename=None) -> List[str]:
         queries = []
 
         # --- STEP 1: Process Nodes ---
@@ -73,9 +89,8 @@ class Neo4jGraphManager:
 
             # Update: ON MATCH now updates properties too
             query = (
-                f"MERGE (n {{name: {safe_name}}}) "
-                f"ON CREATE SET n:{entity.label}, n += {props_str} "
-                f"ON MATCH SET n:{entity.label}, n += {props_str}"
+                f"MERGE (n {{name: {safe_name}}})"
+                f"ON CREATE SET n:{entity.label}"
             )
             queries.append(query)
 
@@ -88,7 +103,7 @@ class Neo4jGraphManager:
             rel_props_str = self._build_rel_props_str(rel)
 
             # Get source_file separately for the source files list
-            source_file_val = self._sanitize(rel.source_file) if rel.source_file else "null"
+            source_file_val = self._sanitize(src_filename) if src_filename else "null"
 
             # Merge on TYPE only (not properties), then accumulate evidence
             query = (
@@ -107,11 +122,11 @@ class Neo4jGraphManager:
 
         return queries
 
-    def execute_graph(self, graph_data: 'KnowledgeGraph'):
+    def execute_graph(self, graph_data: 'KnowledgeGraph', src_filename):
         # Process the graph data to normalize entity names and check for similar entities
         processed_graph_data = self.entity_normalizer.normalize_entity_names(graph_data)
 
-        commands = self.generate_cypher(processed_graph_data) # type: ignore
+        commands = self.generate_cypher(processed_graph_data, src_filename) # type: ignore
 
         with self.driver.session() as session:
             for cmd in commands:

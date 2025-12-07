@@ -10,7 +10,6 @@ from generator import Generator, measure_time
 from lcpp_gen import LlamaCppGenAI
 from google_gen import GoogleGenAI
 from neo4j_manager import Neo4jGraphManager
-from nebula_manager import NebulaGraphManager
 from entity_normalizer import EntityNameNormalizer
 from schemas import KnowledgeGraph
 from logger_config import get_logger
@@ -128,35 +127,10 @@ def process_file(filename):
                 context_str += f"- {match['original_name']} -> {match['matched_name']}\n"
             logger.info(f"Found {len(context_matches)} context items for {clean_filename}")
 
-        # 2. Pipeline: Generate KG
         res = get_KG_from_text(text, context_str)
-        
-        # 3. Pipeline: Post-processing
-        # Normalize names (merge duplicates / standardize)
-        res = normalizer.normalize_entity_names(res)
-        
-        # Inject source file info into relationships
-        for rel in res.relationships: # type: ignore
-            rel.source_file = clean_filename
-            if not rel.reasoning and rel.context: 
-                rel.reasoning = rel.context # Fallback if model put reasoning in context
 
-        # Debug Output
-        # pprint(res.model_dump(), indent=2) 
-        
-        # 4. Pipeline: Save to Databases
         logger.info(f"Saving to Neo4j: {clean_filename}")
-        neo.execute_graph(res) # type: ignore
-
-        logger.info(f"Saving to Nebula: {clean_filename}")
-        # nebula.execute_graph(res)
-
-        # 5. Pipeline: Save Cypher to file
-        with open(f"kg.cypher", "a", encoding="utf-8") as f:
-            q = neo.generate_cypher(res) # type: ignore
-            f.write(f"// From file: {clean_filename}\n")
-            for i in q:
-                f.write(i + "\n")
+        neo.execute_graph(res, filename) # type: ignore
             
     except Exception as e:
         logger.error(f"Error processing file {clean_filename}: {e}", exc_info=True)

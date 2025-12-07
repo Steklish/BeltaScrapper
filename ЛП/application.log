@@ -1614,3 +1614,125 @@ Exception: Failed to generate valid KnowledgeGraph after 5 attempts.
 2025-12-06 22:21:05,861 - EntityNameNormalizer - INFO - Merged entity 'Премьер-министр России' with existing entity 'премьер-министр россии'
 2025-12-06 22:21:05,861 - EntityNameNormalizer - INFO - Merged entity 'Беларусь' with existing entity 'беларусь'
 2025-12-06 22:21:05,861 - EntityNameNormalizer - INFO - Merged entity 'Владимир Путин' with existing entity 'владимир путин'
+2025-12-07 17:32:35,704 - EntityNameNormalizer - INFO - Loaded 46 entities into cache.
+2025-12-07 17:32:35,704 - EntityNameNormalizer - INFO - Merged entity 'Михаил Касьянов' with existing entity 'михаил касьянов'
+2025-12-07 17:32:35,704 - EntityNameNormalizer - INFO - Merged entity 'Премьер-министр России' with existing entity 'премьер-министр россии'
+2025-12-07 17:32:35,704 - EntityNameNormalizer - INFO - Merged entity 'Беларусь' with existing entity 'беларусь'
+2025-12-07 17:32:35,704 - EntityNameNormalizer - INFO - Merged entity 'Владимир Путин' with existing entity 'владимир путин'
+2025-12-07 18:55:06,782 - pymorphy3.opencorpora_dict.wrapper - INFO - Loading dictionaries from C:\Users\Steklish\AppData\Local\Packages\PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0\LocalCache\local-packages\Python313\site-packages\pymorphy3_dicts_ru\data
+2025-12-07 18:55:06,923 - pymorphy3.opencorpora_dict.wrapper - INFO - format: 2.4, revision: 417150, updated: 2022-01-08T22:09:24.565962
+2025-12-07 18:55:09,608 - generator - INFO - Generator initialized with model: models/gemini-2.0-flash-lite
+2025-12-07 18:55:09,722 - EntityNameNormalizer - INFO - Loaded 46 entities into cache.
+2025-12-07 18:55:09,724 - EntityNameNormalizer - INFO - Loaded 46 entities into cache.
+2025-12-07 18:55:10,127 - neo4j.notifications - INFO - Received notification from DBMS server: <GqlStatusObject gql_status='00NA0', status_description="note: successful completion - index or constraint already exists. The command 'CREATE CONSTRAINT IF NOT EXISTS FOR (e:Entity) REQUIRE (e.name) IS UNIQUE' has no effect. The index or constraint specified by 'CONSTRAINT constraint_a34cb7f5 FOR (e:Entity) REQUIRE (e.name) IS UNIQUE' already exists.", position=None, raw_classification='SCHEMA', classification=<NotificationClassification.SCHEMA: 'SCHEMA'>, raw_severity='INFORMATION', severity=<NotificationSeverity.INFORMATION: 'INFORMATION'>, diagnostic_record={'_classification': 'SCHEMA', '_severity': 'INFORMATION', 'OPERATION': '', 'OPERATION_CODE': '0', 'CURRENT_SCHEMA': '/'}> for query: 'CREATE CONSTRAINT IF NOT EXISTS FOR (n:Entity) REQUIRE n.name IS UNIQUE'
+2025-12-07 18:55:10,336 - __main__ - INFO - Found 10 context items for D:\Duty\BeltaScrapper\ЛП\info.md
+2025-12-07 18:55:10,368 - generator - INFO - Attempt 1/5 for KnowledgeGraph
+2025-12-07 18:55:11,445 - google_gen - ERROR - Google API Error: 400 API key expired. Please renew the API key. [reason: "API_KEY_INVALID"
+domain: "googleapis.com"
+metadata {
+  key: "service"
+  value: "generativelanguage.googleapis.com"
+}
+, locale: "en-US"
+message: "API key expired. Please renew the API key."
+]
+2025-12-07 18:55:11,445 - generator - ERROR - Unexpected error: 400 API key expired. Please renew the API key. [reason: "API_KEY_INVALID"
+domain: "googleapis.com"
+metadata {
+  key: "service"
+  value: "generativelanguage.googleapis.com"
+}
+, locale: "en-US"
+message: "API key expired. Please renew the API key."
+]
+2025-12-07 18:55:12,446 - generator - INFO - Attempt 2/5 for KnowledgeGraph
+2025-12-07 18:55:12,658 - google_gen - ERROR - Google API Error: 400 API key expired. Please renew the API key. [reason: "API_KEY_INVALID"
+domain: "googleapis.com"
+metadata {
+  key: "service"
+  value: "generativelanguage.googleapis.com"
+}
+, locale: "en-US"
+message: "API key expired. Please renew the API key."
+]
+2025-12-07 18:55:12,659 - generator - ERROR - Unexpected error: 400 API key expired. Please renew the API key. [reason: "API_KEY_INVALID"
+domain: "googleapis.com"
+metadata {
+  key: "service"
+  value: "generativelanguage.googleapis.com"
+}
+, locale: "en-US"
+message: "API key expired. Please renew the API key."
+]
+2025-12-07 18:55:13,659 - generator - INFO - Attempt 3/5 for KnowledgeGraph
+2025-12-07 18:55:13,860 - google_gen - ERROR - Google API Error: 400 API key expired. Please renew the API key. [reason: "API_KEY_INVALID"
+domain: "googleapis.com"
+metadata {
+  key: "service"
+  value: "generativelanguage.googleapis.com"
+}
+, locale: "en-US"
+message: "API key expired. Please renew the API key."
+]
+2025-12-07 18:55:13,860 - generator - ERROR - Unexpected error: 400 API key expired. Please renew the API key. [reason: "API_KEY_INVALID"
+domain: "googleapis.com"
+metadata {
+  key: "service"
+  value: "generativelanguage.googleapis.com"
+}
+, locale: "en-US"
+message: "API key expired. Please renew the API key."
+]
+2025-12-07 18:55:14,861 - generator - INFO - Attempt 4/5 for KnowledgeGraph
+2025-12-07 18:55:15,077 - google_gen - ERROR - Google API Error: 400 API key expired. Please renew the API key. [reason: "API_KEY_INVALID"
+domain: "googleapis.com"
+metadata {
+  key: "service"
+  value: "generativelanguage.googleapis.com"
+}
+, locale: "en-US"
+message: "API key expired. Please renew the API key."
+]
+2025-12-07 18:55:15,077 - generator - ERROR - Unexpected error: 400 API key expired. Please renew the API key. [reason: "API_KEY_INVALID"
+domain: "googleapis.com"
+metadata {
+  key: "service"
+  value: "generativelanguage.googleapis.com"
+}
+, locale: "en-US"
+message: "API key expired. Please renew the API key."
+]
+2025-12-07 18:55:16,078 - generator - INFO - Attempt 5/5 for KnowledgeGraph
+2025-12-07 18:55:16,280 - google_gen - ERROR - Google API Error: 400 API key expired. Please renew the API key. [reason: "API_KEY_INVALID"
+domain: "googleapis.com"
+metadata {
+  key: "service"
+  value: "generativelanguage.googleapis.com"
+}
+, locale: "en-US"
+message: "API key expired. Please renew the API key."
+]
+2025-12-07 18:55:16,280 - generator - ERROR - Unexpected error: 400 API key expired. Please renew the API key. [reason: "API_KEY_INVALID"
+domain: "googleapis.com"
+metadata {
+  key: "service"
+  value: "generativelanguage.googleapis.com"
+}
+, locale: "en-US"
+message: "API key expired. Please renew the API key."
+]
+2025-12-07 18:55:17,281 - __main__ - ERROR - Error processing file D:\Duty\BeltaScrapper\ЛП\info.md: Failed to generate valid KnowledgeGraph after 5 attempts.
+Traceback (most recent call last):
+  File "D:\Duty\BeltaScrapper\ЛП\parse.py", line 130, in process_file
+    res = get_KG_from_text(text, context_str)
+  File "D:\Duty\BeltaScrapper\ЛП\parse.py", line 99, in get_KG_from_text
+    res = generator.generate_one_shot(
+        pydantic_model=KnowledgeGraph,
+        language="Russian",
+        prompt=prompt_content + instructions
+    )
+  File "D:\Duty\BeltaScrapper\ЛП\generator.py", line 23, in wrapper
+    result = func(*args, **kwargs)
+  File "D:\Duty\BeltaScrapper\ЛП\generator.py", line 160, in generate_one_shot
+    raise Exception(f"Failed to generate valid {pydantic_model.__name__} after {retries} attempts.")
+Exception: Failed to generate valid KnowledgeGraph after 5 attempts.

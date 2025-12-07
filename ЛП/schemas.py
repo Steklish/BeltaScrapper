@@ -14,9 +14,8 @@ class Relationship(BaseModel):
     type: str = Field(description="Relationship type (e.g., HELD_POSITION, LOCATED_IN).")
 
     # Specific fields for relationship properties
-    reasoning: Optional[str] = Field(default=None, description="Brief explanation of why this relationship exists.")
-    source_file: Optional[str] = Field(default=None, description="Name of the file this relationship was extracted from.")
-    context: Optional[str] = Field(default=None, description="Context of the relationship (e.g., 'Winter Gas Dispute').")
+    reasoning: str = Field(default="No context provided", description="Brief explanation of why this relationship exists.")
+    context: str = Field(default="No context provided", description="Context of the relationship (e.g., 'Winter Gas Dispute').")
 
     # Temporal properties - store dates in relationships, not entities
     date: str = Field(description="Specific date of the relationship (e.g., '2004-02-15')")
