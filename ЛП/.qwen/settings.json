@@ -7,5 +7,6 @@
   },
   "experimental": {
     "visionModelPreview": true
-  }
+  },
+  "$version": 2
 }

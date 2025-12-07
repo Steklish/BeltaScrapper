@@ -5,8 +5,8 @@ class Entity(BaseModel):
     name: str = Field(description="Unique identifier (e.g., 'Mikhail Kasyanov', 'Prime Minister').")
     label: str = Field(description="Type: Person, Organization, Role, Country, Event.")
     # Specific fields for entity properties
-    context: Optional[str] = Field(default=None, description="Context of the entity (e.g., 'political background').")
-    description: Optional[str] = Field(default=None, description="Description of the entity (e.g., 'former prime minister').")
+    description: Optional[str] = Field(default=None, description="Context of the entity (e.g., 'political background').")
+    # Note: Descriptions should not  be stored in graph entities
 
 class Relationship(BaseModel):
     source: str = Field(description="Name of the source entity.")
@@ -17,6 +17,9 @@ class Relationship(BaseModel):
     reasoning: Optional[str] = Field(default=None, description="Brief explanation of why this relationship exists.")
     source_file: Optional[str] = Field(default=None, description="Name of the file this relationship was extracted from.")
     context: Optional[str] = Field(default=None, description="Context of the relationship (e.g., 'Winter Gas Dispute').")
+
+    # Temporal properties - store dates in relationships, not entities
+    date: str = Field(description="Specific date of the relationship (e.g., '2004-02-15')")
 
 class KnowledgeGraph(BaseModel):
     entities: List[Entity]

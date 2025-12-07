@@ -45,16 +45,21 @@ class Neo4jGraphManager:
             props_dict["reasoning"] = rel.reasoning
         if rel.source_file is not None:
             props_dict["source_file"] = rel.source_file
+        if rel.start_date is not None:
+            props_dict["start_date"] = rel.start_date
+        if rel.end_date is not None:
+            props_dict["end_date"] = rel.end_date
+        if rel.date is not None:
+            props_dict["date"] = rel.date
 
         return self._build_props_str(props_dict)
 
     def _build_entity_props_str(self, entity) -> str:
         # Build properties string from the specific entity fields
+        # Note: Descriptions should be stored in a separate glossary, not in entities
         props_dict = {}
         if entity.context is not None:
             props_dict["context"] = entity.context
-        if entity.description is not None:
-            props_dict["description"] = entity.description
 
         return self._build_props_str(props_dict)
 
@@ -78,10 +83,11 @@ class Neo4jGraphManager:
         for rel in graph_data.relationships:
             source_safe = self._sanitize(rel.source)
             target_safe = self._sanitize(rel.target)
-            
-            # Extract properties individually for custom handling
-            reasoning_val = self._sanitize(rel.reasoning) if rel.reasoning else "null"
-            context_val = self._sanitize(rel.context) if rel.context else "null"
+
+            # Build relationship properties using the new method that includes dates
+            rel_props_str = self._build_rel_props_str(rel)
+
+            # Get source_file separately for the source files list
             source_file_val = self._sanitize(rel.source_file) if rel.source_file else "null"
 
             # Merge on TYPE only (not properties), then accumulate evidence
@@ -89,17 +95,16 @@ class Neo4jGraphManager:
                 f"MATCH (a {{name: {source_safe}}}) "
                 f"MATCH (b {{name: {target_safe}}}) "
                 f"MERGE (a)-[r:{rel.type}]->(b) "
-                f"ON CREATE SET "
-                f"r.reasoning = {reasoning_val}, "
-                f"r.context = {context_val}, "
+                f"ON CREATE SET r += {rel_props_str}, "
                 f"r.source_files = [{source_file_val}], "
                 f"r.created_at = timestamp() "
                 f"ON MATCH SET "
+                f"r += {rel_props_str}, "
                 f"r.source_files = CASE WHEN {source_file_val} IN r.source_files THEN r.source_files ELSE r.source_files + {source_file_val} END, "
                 f"r.updated_at = timestamp()"
             )
             queries.append(query)
-            
+
         return queries
 
     def execute_graph(self, graph_data: 'KnowledgeGraph'):

@@ -1568,3 +1568,49 @@ Traceback (most recent call last):
     raise Exception(f"Failed to generate valid {pydantic_model.__name__} after {retries} attempts.")
 Exception: Failed to generate valid KnowledgeGraph after 5 attempts.
 2025-12-05 21:48:50,072 - generator - INFO - load_from_list took 75.215004 seconds
+2025-12-06 22:19:22,182 - pymorphy3.opencorpora_dict.wrapper - INFO - Loading dictionaries from C:\Users\Steklish\AppData\Local\Packages\PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0\LocalCache\local-packages\Python313\site-packages\pymorphy3_dicts_ru\data
+2025-12-06 22:19:22,336 - pymorphy3.opencorpora_dict.wrapper - INFO - format: 2.4, revision: 417150, updated: 2022-01-08T22:09:24.565962
+2025-12-06 22:19:25,573 - generator - INFO - Generator initialized with model: models/gemini-2.0-flash-lite
+2025-12-06 22:19:25,681 - EntityNameNormalizer - INFO - Loaded 45 entities into cache.
+2025-12-06 22:19:25,685 - EntityNameNormalizer - INFO - Loaded 45 entities into cache.
+2025-12-06 22:19:26,635 - neo4j.notifications - INFO - Received notification from DBMS server: <GqlStatusObject gql_status='00NA0', status_description="note: successful completion - index or constraint already exists. The command 'CREATE CONSTRAINT IF NOT EXISTS FOR (e:Entity) REQUIRE (e.name) IS UNIQUE' has no effect. The index or constraint specified by 'CONSTRAINT constraint_a34cb7f5 FOR (e:Entity) REQUIRE (e.name) IS UNIQUE' already exists.", position=None, raw_classification='SCHEMA', classification=<NotificationClassification.SCHEMA: 'SCHEMA'>, raw_severity='INFORMATION', severity=<NotificationSeverity.INFORMATION: 'INFORMATION'>, diagnostic_record={'_classification': 'SCHEMA', '_severity': 'INFORMATION', 'OPERATION': '', 'OPERATION_CODE': '0', 'CURRENT_SCHEMA': '/'}> for query: 'CREATE CONSTRAINT IF NOT EXISTS FOR (n:Entity) REQUIRE n.name IS UNIQUE'
+2025-12-06 22:19:28,031 - __main__ - INFO - Found 10 context items for D:\Duty\BeltaScrapper\ЛП\info.md
+2025-12-06 22:19:28,068 - generator - INFO - Attempt 1/5 for KnowledgeGraph
+2025-12-06 22:19:28,997 - google_gen - ERROR - Google API Error: 403 Your API key was reported as leaked. Please use another API key.
+2025-12-06 22:19:28,997 - generator - ERROR - Unexpected error: 403 Your API key was reported as leaked. Please use another API key.
+2025-12-06 22:19:29,998 - generator - INFO - Attempt 2/5 for KnowledgeGraph
+2025-12-06 22:19:30,221 - google_gen - ERROR - Google API Error: 403 Your API key was reported as leaked. Please use another API key.
+2025-12-06 22:19:30,222 - generator - ERROR - Unexpected error: 403 Your API key was reported as leaked. Please use another API key.
+2025-12-06 22:19:31,222 - generator - INFO - Attempt 3/5 for KnowledgeGraph
+2025-12-06 22:19:31,488 - google_gen - ERROR - Google API Error: 403 Your API key was reported as leaked. Please use another API key.
+2025-12-06 22:19:31,488 - generator - ERROR - Unexpected error: 403 Your API key was reported as leaked. Please use another API key.
+2025-12-06 22:19:32,489 - generator - INFO - Attempt 4/5 for KnowledgeGraph
+2025-12-06 22:19:32,679 - google_gen - ERROR - Google API Error: 403 Your API key was reported as leaked. Please use another API key.
+2025-12-06 22:19:32,679 - generator - ERROR - Unexpected error: 403 Your API key was reported as leaked. Please use another API key.
+2025-12-06 22:19:33,680 - generator - INFO - Attempt 5/5 for KnowledgeGraph
+2025-12-06 22:19:34,423 - google_gen - ERROR - Google API Error: 403 Your API key was reported as leaked. Please use another API key.
+2025-12-06 22:19:34,423 - generator - ERROR - Unexpected error: 403 Your API key was reported as leaked. Please use another API key.
+2025-12-06 22:19:35,424 - __main__ - ERROR - Error processing file D:\Duty\BeltaScrapper\ЛП\info.md: Failed to generate valid KnowledgeGraph after 5 attempts.
+Traceback (most recent call last):
+  File "D:\Duty\BeltaScrapper\ЛП\parse.py", line 132, in process_file
+    res = get_KG_from_text(text, context_str)
+  File "D:\Duty\BeltaScrapper\ЛП\parse.py", line 100, in get_KG_from_text
+    res = generator.generate_one_shot(
+        pydantic_model=KnowledgeGraph,
+        language="Russian",
+        prompt=prompt_content + instructions
+    )
+  File "D:\Duty\BeltaScrapper\ЛП\generator.py", line 23, in wrapper
+    result = func(*args, **kwargs)
+  File "D:\Duty\BeltaScrapper\ЛП\generator.py", line 160, in generate_one_shot
+    raise Exception(f"Failed to generate valid {pydantic_model.__name__} after {retries} attempts.")
+Exception: Failed to generate valid KnowledgeGraph after 5 attempts.
+2025-12-06 22:20:37,614 - EntityNameNormalizer - INFO - Loaded 45 entities into cache.
+2025-12-06 22:20:37,615 - EntityNameNormalizer - INFO - Merged entity 'Михаил Касьянов' with existing entity 'михаил касьянов'
+2025-12-06 22:20:37,800 - EntityNameNormalizer - INFO - Merged entity 'Беларусь' with existing entity 'беларусь'
+2025-12-06 22:20:37,800 - EntityNameNormalizer - INFO - Merged entity 'Владимир Путин' with existing entity 'владимир путин'
+2025-12-06 22:21:05,860 - EntityNameNormalizer - INFO - Loaded 46 entities into cache.
+2025-12-06 22:21:05,861 - EntityNameNormalizer - INFO - Merged entity 'Михаил Касьянов' with existing entity 'михаил касьянов'
+2025-12-06 22:21:05,861 - EntityNameNormalizer - INFO - Merged entity 'Премьер-министр России' with existing entity 'премьер-министр россии'
+2025-12-06 22:21:05,861 - EntityNameNormalizer - INFO - Merged entity 'Беларусь' with existing entity 'беларусь'
+2025-12-06 22:21:05,861 - EntityNameNormalizer - INFO - Merged entity 'Владимир Путин' with existing entity 'владимир путин'

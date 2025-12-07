@@ -107,6 +107,39 @@ def get_pages_links(search_url):
         logger.error(f"Request failed: {e}")
         return []
     
+
+def fetch_all_article_links(page_urls, max_workers=10):
+    """
+    Fetch article links from multiple pages in parallel.
+    
+    Args:
+        page_urls (list): List of page URLs to scrape.
+        max_workers (int): Max number of concurrent threads.
+        save_html (bool): Whether to save raw HTML files.
+    
+    Returns:
+        list: Combined list of all article URLs (with duplicates).
+    """
+    all_links = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
+        # Submit all tasks
+        future_to_url = {
+            executor.submit(get_article_links, url): url 
+            for url in page_urls
+        }
+
+        # Collect results
+        for future in concurrent.futures.as_completed(future_to_url):
+            url = future_to_url[future]
+            try:
+                links = future.result()
+                all_links.extend(links)
+            except Exception as e:
+                logger.error(f"Unhandled exception for {url}: {e}")
+
+    logger.info(f"Total article links collected: {len(all_links)}")
+    return all_links
+    
     
 def get_article_links(page_url):
     # logger.debug(f"⚠️ Getting {page_url}")
@@ -117,8 +150,6 @@ def get_article_links(page_url):
     try:
         response = requests.get(page_url, headers=headers, timeout=10)
         response.raise_for_status()
-        with open("page_00.html", "w", encoding="utf-8") as f:
-            f.write(response.text)
         soup = BeautifulSoup(response.text, 'html.parser')
         articles_links = set()
         links = soup.find_all('a', class_="rubric_item_title", href=True)
@@ -214,29 +245,38 @@ def download_all_from_period(from_day="01.12.2024", to_day="01.12.2024", worker_
     url = build_belta_url(from_day=from_day, to_day=to_day)
     logger.info(f"⏩ Proccessing {from_day}")
     logger.info(f"⏩ Using URL {url}")
-    
+
     pages = get_pages_links(url)
     total_links = []
 
+    # Extract year from from_day to create year directory
+    date_parts = from_day.split('.')
+    year = date_parts[2] if len(date_parts) == 3 else "unknown_year"
 
-    folder_name = f"{from_day}_{to_day}"
-    os.makedirs(folder_name, exist_ok=True)
+    # Create year directory
+    year_dir = f"./{year}"
+    os.makedirs(year_dir, exist_ok=True)
+
+    # Create date-specific directory (e.g., 10.10.2011)
+    date_dir = os.path.join(year_dir, from_day)
+    os.makedirs(date_dir, exist_ok=True)
+
     # total_links = get_article_links(pages[0])
     for page in pages:
         total_links += get_article_links(page)
-        
+
     logger.info(f"total links found: {len(total_links)}")
-    
-    
+
+
     def fetch_article(url):
         try:
-            save_page_content(url, folder_name)
+            save_page_content(url, date_dir)
             logger.info(f"✅ Fetched {url}")
         except Exception as e:
             logger.error(f"❌ Error fetching {url}")
             logger.error(e)
         time.sleep(worker_timeout)
-        
+
     # Delegate tasks to N worker threads
     with concurrent.futures.ThreadPoolExecutor(max_workers=10) as executor:
         # Submit all tasks
@@ -247,7 +287,7 @@ def download_all_from_period(from_day="01.12.2024", to_day="01.12.2024", worker_
 
 # print(url)
 
-start_date = "30.12.2010"
+start_date = "01.01.2011"
 end_date = "01.01.2011"
 dates = generate_date_strings(start_date, end_date)
 for d in dates:

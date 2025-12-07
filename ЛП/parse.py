@@ -68,26 +68,31 @@ def get_KG_from_text(text, context_info=""):
         
     instructions = """
         Сгенерируй граф знаний. Следуй этим строгим правилам моделирования:
-        
+
         1. НЕ сохраняй "Должность" или "Местоположение" как свойство внутри Человека.
         2. Вместо этого создай отдельную Сущность (Label: 'Role' или 'Location').
         3. Создай связь между Человеком и Ролью.
         4. Связи (Relationships) должны содержать поле "reasoning", объясняющее причину создания этой связи.
-        5. Не используй свойства даты (birth_date, etc.) в Сущностях, если они чувствительны к времени.
-        
+        5. ХРАНИ ВСЕ ДАТЫ в СВЯЗЯХ, а не в сущностях. Используй поля start_date, end_date, date.
+        6. НЕ используй свойства даты (birth_date, etc.) в Сущностях, если они чувствительны к времени.
+        7. Описания сущностей должны быть использованы только для генерации глоссария, не сохраняй их в граф знаний.
+
         ### ПРАВИЛА ИМЕНОВАНИЯ (STYLE GUIDE)
-        
+
         **А. Сущности (Entities):**
-        *   **name:** Используй каноническое, полное имя на языке оригинала (Русский). 
+        *   **name:** Используй каноническое, полное имя на языке оригинала (Русский).
             *   Пример: "Владимир Путин", "Премьер-министр России".
         *   **label:** Используй **Английский язык**, PascalCase, Единственное число.
             *   Разрешенные Label: [Person, Organization, Country, City, Role, Event, Document, Resource].
-        
+
         **Б. Связи (Relationships):**
         *   **type:** Используй **Английский язык**, UPPER_SNAKE_CASE. Описывай действие.
             *   Пример: HELD_POSITION, SIGNED_CONTRACT, MADE_STATEMENT, LOCATED_IN.
         *   **reasoning:** Краткое описание, почему эта связь существует.
-        
+        *   **start_date:** Начальная дата отношения (формат: 'YYYY-MM-DD').
+        *   **end_date:** Конечная дата отношения (формат: 'YYYY-MM-DD').
+        *   **date:** Конкретная дата события (формат: 'YYYY-MM-DD').
+
         **В. Свойства (Properties):**
         *   **context:** Дополнительный контекст.
     """
@@ -120,7 +125,7 @@ def process_file(filename):
         if context_matches:
             context_str = "\n### СПРАВОЧНАЯ ИНФОРМАЦИЯ (КОНТЕКСТ):\n"
             for match in context_matches:
-                context_str += f"- {match['original_name']} -> {match['matched_name']}: {match['description']}\n"
+                context_str += f"- {match['original_name']} -> {match['matched_name']}\n"
             logger.info(f"Found {len(context_matches)} context items for {clean_filename}")
 
         # 2. Pipeline: Generate KG
@@ -179,8 +184,8 @@ if __name__ == "__main__":
     # Run
     # Construct absolute path to info.md
     info_md_path = os.path.join(script_dir, "info.md")
-    # process_file(info_md_path)
-    load_from_list(os.path.join(script_dir, "both.txt"))
+    process_file(info_md_path)
+    # load_from_list(os.path.join(script_dir, "both.txt"))
     
     # Cleanup
     neo.close()

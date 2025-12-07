@@ -25,21 +25,10 @@ class EntityNameNormalizer:
             CREATE TABLE IF NOT EXISTS entities (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL UNIQUE,
-                description TEXT,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         ''')
         
-        # Migration: Check if description column exists, add if not
-        cursor.execute("PRAGMA table_info(entities)")
-        columns = [info[1] for info in cursor.fetchall()]
-        if "description" not in columns:
-            try:
-                cursor.execute("ALTER TABLE entities ADD COLUMN description TEXT")
-                self.logger.info("Added 'description' column to entities table.")
-            except Exception as e:
-                self.logger.error(f"Failed to add description column: {e}")
-
         conn.commit()
         conn.close()
 
@@ -113,24 +102,18 @@ class EntityNameNormalizer:
 
     def add_entity_to_db(self, name: str, description: Optional[str] = None):
         """Add a normalized (lowercase) entity name to the SQLite database."""
+        # Note: description is now ignored as it should be stored in a separate glossary
         normalized_name = self.normalize_name(name)
 
         conn = sqlite3.connect(self.sqlite_db_path)
         cursor = conn.cursor()
 
         try:
-            # Use INSERT OR IGNORE to handle duplicates
+            # Use INSERT OR IGNORE to handle duplicates - only store name now
             cursor.execute(
-                "INSERT OR IGNORE INTO entities (name, description) VALUES (?, ?)",
-                (normalized_name, description)
+                "INSERT OR IGNORE INTO entities (name) VALUES (?)",
+                (normalized_name,)
             )
-
-            # Check if we have an existing entity with null description that needs updating
-            if description is not None:
-                cursor.execute(
-                    "UPDATE entities SET description = ? WHERE name = ? AND description IS NULL",
-                    (description, normalized_name)
-                )
 
             conn.commit()
 
@@ -144,56 +127,26 @@ class EntityNameNormalizer:
 
     def get_relevant_context(self, names: list[str], threshold: float = 0.8) -> list[dict]:
         """
-        Search for entities in the DB that match the provided names and return their descriptions.
-        Returns a list of dicts: [{'name': 'Original Name', 'match': 'Matched Name', 'description': '...'}, ...]
+        Search for entities in the DB that match the provided names.
+        Since descriptions are now stored separately from the graph, this method simply confirms existence.
+        Returns a list of dicts: [{'name': 'Original Name', 'match': 'Matched Name'}, ...]
         """
         if not names:
             return []
-        
-        # We need descriptions, so we can't just use the cache (which is names only).
-        # However, we can filter using the cache first to see if we even HAVE a match, then fetch?
-        # Or just fetch all descriptions like before. Optimizing this:
-        # Fetch all (name, desc) into memory might be heavy if millions.
-        # But for now, let's keep it simple but use the new matching logic if possible?
-        # Using fuzzy logic in SQL is hard.
-        # Let's stick to Python loop but optimize fetching.
-        
-        conn = sqlite3.connect(self.sqlite_db_path)
-        cursor = conn.cursor()
-        cursor.execute("SELECT name, description FROM entities WHERE description IS NOT NULL")
-        stored_entities = cursor.fetchall()
-        conn.close()
-        
+
+        # We only need to check if entities exist, not their descriptions
         results = []
         normalized_inputs = {name: self.normalize_name(name) for name in names}
-        
+
         for input_name, norm_input in normalized_inputs.items():
-            best_match = None
-            best_desc = None
-            best_ratio = 0
-            
-            for stored_name, stored_desc in stored_entities:
-                # Reuse the logic? Hard without refactoring.
-                # Copying logic for now
-                is_subset = self._is_subset_match(norm_input, stored_name)
-                if is_subset:
-                    best_match = stored_name
-                    best_desc = stored_desc
-                    break # Stop at first subset match?
-                
-                ratio = SequenceMatcher(None, norm_input, stored_name).ratio()
-                if ratio > best_ratio and ratio >= threshold:
-                    best_ratio = ratio
-                    best_match = stored_name
-                    best_desc = stored_desc
-            
+            best_match = self.get_similar_entity(input_name, threshold)
+
             if best_match:
                 results.append({
                     "original_name": input_name,
-                    "matched_name": best_match,
-                    "description": best_desc
+                    "matched_name": best_match
                 })
-                
+
         return results
 
     def normalize_entity_names(self, graph_data) -> object:
@@ -208,14 +161,9 @@ class EntityNameNormalizer:
             if similar_name:
                 name_mapping[entity.name] = similar_name
                 self.logger.info(f"Merged entity '{entity.name}' with existing entity '{similar_name}'")
-
-                # If the entity has a description and the existing entity in DB has no description,
-                # update the description in the database
-                if entity.description is not None:
-                    self.update_entity_description(similar_name, entity.description)
             else:
                 normalized_name = self.normalize_name(entity.name)
-                self.add_entity_to_db(entity.name, entity.description)
+                self.add_entity_to_db(entity.name)  # Description is no longer stored in entities
                 name_mapping[entity.name] = normalized_name
 
         # Update entity names based on the mapping
@@ -232,29 +180,6 @@ class EntityNameNormalizer:
 
         return graph_data
 
-    def update_entity_description(self, name: str, description: str):
-        """Update the description of an existing entity in the database if it's currently null."""
-        if description is None:
-            return
-
-        conn = sqlite3.connect(self.sqlite_db_path)
-        cursor = conn.cursor()
-
-        try:
-            # Update only if description is currently NULL
-            cursor.execute(
-                "UPDATE entities SET description = ? WHERE name = ? AND description IS NULL",
-                (description, name)
-            )
-            conn.commit()
-
-            # Log if we actually updated a record
-            if cursor.rowcount > 0:
-                self.logger.info(f"Updated description for entity '{name}'")
-        except Exception as e:
-            self.logger.error(f"Error updating entity description: {e}")
-        finally:
-            conn.close()
 
     def clear_entities_db(self):
         """Clear all entities from the SQLite database."""
