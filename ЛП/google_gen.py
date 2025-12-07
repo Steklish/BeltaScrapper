@@ -2,7 +2,7 @@ import os
 import logging
 from typing import Optional, List, Dict, Any
 from dotenv import load_dotenv
-
+from google.api_core import retry
 import google.generativeai as genai
 from google.generativeai import types
 from google.api_core import exceptions as google_exceptions
@@ -98,14 +98,18 @@ class GoogleGenAI:
         )
         
         logger.debug(f"Sending to Gemini ({self.model_name}): {len(contents)} messages")
-
+        retry_policy = retry.Retry(
+            predicate=retry.if_exception_type(google_exceptions.DeadlineExceeded),
+            initial=1.0, multiplier=2.0, maximum=60.0, deadline=600
+        )
         try:
             # We use generate_content. If there is history (contents > 1), strictly speaking
             # we are passing a list of contents.
             response = model_instance.generate_content(
                 contents=contents,
                 generation_config=generation_config,
-                stream=False # Stream=False is easier for non-async usage
+                stream=False, # Stream=False is easier for non-async usage
+                request_options={"timeout": 600, "retry": retry_policy}
             )
             
             # Check if response was blocked (safety filters)

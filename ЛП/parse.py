@@ -13,6 +13,7 @@ from neo4j_manager import Neo4jGraphManager
 from entity_normalizer import EntityNameNormalizer
 from schemas import KnowledgeGraph
 from logger_config import get_logger
+from utils import apply_to_all_files
 
 logger = get_logger(__name__)
 
@@ -78,7 +79,8 @@ def get_KG_from_text(text, context_info=""):
         5. ХРАНИ ВСЕ ДАТЫ в СВЯЗЯХ, а не в сущностях. Используй поля start_date, end_date, date.
         6. НЕ используй свойства даты (birth_date, etc.) в Сущностях, если они чувствительны к времени.
         7. ИСПОЛЬЗУЙ описания сущностей из справочной информации при генерации текста и сохранении сущностей.
-
+        8. НЕ создавай сущности, если нет информации для их идентификации (рабочий из г. Минск - невозможно опознать).
+        
         ### ПРАВИЛА ИМЕНОВАНИЯ (STYLE GUIDE)
 
         **А. Сущности (Entities):**
@@ -126,12 +128,12 @@ def process_file(filename):
 
         context_str = ""
         if context_matches:
-            context_str = "\n### СПРАВОЧНАЯ ИНФОРМАЦИЯ (КОНТЕКСТ):\n"
+            context_str = "/n### СПРАВОЧНАЯ ИНФОРМАЦИЯ (КОНТЕКСТ):/n"
             for match in context_matches:
                 if match.get('description'):
-                    context_str += f"- {match['original_name']} -> {match['matched_name']} (Описание: {match['description']})\n"
+                    context_str += f"- {match['original_name']} -> {match['matched_name']} (Описание: {match['description']})/n"
                 else:
-                    context_str += f"- {match['original_name']} -> {match['matched_name']}\n"
+                    context_str += f"- {match['original_name']} -> {match['matched_name']}/n"
             logger.info(f"Found {len(context_matches)} context items for {clean_filename}")
 
         res = get_KG_from_text(text, context_str)
@@ -164,10 +166,14 @@ if __name__ == "__main__":
     
     # Run
     # Construct absolute path to info.md
-    info_md_path = os.path.join(script_dir, "info.md")
+    # info_md_path = os.path.join(script_dir, "info.md")
     # process_file(info_md_path)
-    load_from_list(os.path.join(script_dir, "both.txt"))
+    for day in range(1, 15):
+        dir_path = f"D:/Duty/BeltaScrapper/data/2011/{day:02d}.01.2011"
+        apply_to_all_files(dir_path, process_file)
     
+    
+    # load_from_list(os.path.join(script_dir, "both.txt"))
     # Cleanup
     neo.close()
     # nebula.close()

@@ -6,8 +6,15 @@ from typing import Type, TypeVar, Optional, Any, List, Dict
 from functools import wraps
 from pydantic import BaseModel, ValidationError
 
+# ---------------------------------------------------------
+# NEW IMPORT
+# ---------------------------------------------------------
+try:
+    from json_repair import repair_json
+except ImportError:
+    raise ImportError("Please run: pip install json_repair")
+
 # Assuming OpenRouterGenAI is in a file named open_router_gen.py
-# or is defined in the same scope.
 from open_router_gen import OpenRouterGenAI
 from logger_config import get_logger
 
@@ -32,31 +39,45 @@ class Generator:
     """
 
     def __init__(self, client: Optional[Any] = None):
-        """
-        Initializes the generator.
-        
-        Args:
-            client: An instance of OpenRouterGenAI. If None, one is created.
-        """
         self.client = client if client else OpenRouterGenAI()
         logger.info(f"Generator initialized with model: {self.client.get_model()}")
 
-    def _clean_json_response(self, text_response: str) -> str:
+    def _parse_and_repair_json(self, text_response: str) -> Dict[str, Any]:
         """
-         robustly extracts JSON object from text, handling Markdown code blocks.
+        Robustly extracts and parses JSON, fixing syntax errors automatically.
+        Handles:
+        - Markdown code blocks
+        - Unclosed parentheses/braces
+        - Trailing commas
+        - Single quotes instead of double
         """
-        # 1. Remove Markdown code blocks (```json ... ```)
+        # 1. First pass: Remove Markdown code blocks purely to clean up noise
+        # (json_repair usually handles this, but regex is faster for large text blocks)
         text_response = re.sub(r'```json\s*', '', text_response)
         text_response = re.sub(r'```\s*', '', text_response)
-        
-        # 2. Find the outer-most braces
-        start_index = text_response.find("{")
-        end_index = text_response.rfind("}")
 
-        if start_index != -1 and end_index != -1 and end_index > start_index:
-            return text_response[start_index : end_index + 1]
+        # 2. Attempt to repair and load
+        try:
+            # return_objects=True makes it return the Dict immediately, 
+            # rather than a repaired JSON string.
+            parsed_json = repair_json(text_response, return_objects=True)
+            
+            # 3. Validation: repair_json might return a list if the LLM output a list.
+            # If we expect a dict (single object), ensure we got one.
+            if isinstance(parsed_json, list) and parsed_json:
+                # Heuristic: If we wanted an object but got a list, 
+                # maybe the LLM wrapped it in [ ... ]
+                logger.warning("Received a list but expected a Dict. Using first item.")
+                return parsed_json[0]
+            
+            if not isinstance(parsed_json, (dict, list)):
+                raise ValueError("Parsed result is not a valid JSON structure (Dict or List).")
 
-        raise ValueError("No JSON object found in the response.")
+            return parsed_json # type: ignore
+
+        except Exception as e:
+            # If repair failed, it's garbage text
+            raise ValueError(f"Fatal JSON parsing error: {e}")
 
     @measure_time
     def generate_one_shot(
@@ -73,7 +94,6 @@ class Generator:
         """
         schema_json = json.dumps(pydantic_model.model_json_schema(), indent=2)
         
-        # Base System Prompt
         system_prompt = (
             "You are a strict JSON generation API. \n"
             "Output ONLY valid JSON. \n"
@@ -82,7 +102,6 @@ class Generator:
         if system_prompt_override:
             system_prompt = system_prompt_override
 
-        # Construct User Prompt
         description = prompt if prompt else "Generate a creative, random example."
         lang_instruction = f"All string values must be in {language}." if language else ""
         
@@ -95,16 +114,6 @@ Instructions:
 2. {lang_instruction}
 3. Strict Adherence to the Schema is required.
 """
-        
-        # We maintain a temporary message history for the retry loop (Reflexion)
-        # This allows us to send error context back to the model.
-        # We adapt the history structure based on what OpenRouterGenAI expects.
-        # Assuming the improved OpenRouterGenAI accepts a simple list of dicts via 'payload'
-        # or we manually construct the 'user' string for subsequent attempts.
-        
-        # For simplicity with the provided client class, we will append errors to the prompt 
-        # or use the 'payload' object if your client supports it. 
-        # Here, I will simulate a conversation history object.
         
         class MessagePayload:
             def __init__(self):
@@ -122,61 +131,38 @@ Instructions:
                 # Call the API
                 response_text = self.client.complete(
                     system_prompt=system_prompt,
-                    payload=history, # Pass the history so the model sees previous errors
+                    payload=history,
                     temperature=temperature,
                     max_tokens=2048
                 )
 
-                # Clean and Parse
-                cleaned_json = self._clean_json_response(response_text)
-                parsed_data = json.loads(cleaned_json)
+                # ---------------------------------------------------
+                # CHANGED: Use the robust repair method
+                # ---------------------------------------------------
+                parsed_data = self._parse_and_repair_json(response_text)
                 
-                # Validation
+                # Validation against Pydantic
                 instance = pydantic_model(**parsed_data)
                 return instance
 
-                
             except ValidationError as e:
                 error_msg = f"Schema Validation Failed: {e.errors()}"
                 logger.warning(error_msg)
                 
-                # Add the AI's bad response and the schema error to history
+                # Reflexion: Tell LLM what went wrong
                 history.add("assistant", response_text) # type: ignore
-                history.add("user", f"The JSON matched the syntax but failed schema validation. Errors: {e}. Fix the data structure.")
+                history.add("user", f"JSON valid, but schema invalid: {e}. Fix structure.")
 
-            except (json.JSONDecodeError, ValueError) as e:
-                error_msg = f"JSON Parsing Failed: {str(e)}. Response was: {cleaned_json if 'cleaned_json' in locals() else response_text}" # type: ignore
+            except ValueError as e:
+                # This catches the JSON parsing errors from _parse_and_repair_json
+                error_msg = f"JSON Parsing Failed (even after repair): {str(e)}"
                 logger.warning(error_msg)
                 
-                # Add the AI's bad response and our error message to history
                 history.add("assistant", response_text) # type: ignore
-                history.add("user", f"Your response was not valid JSON. Error: {e}. Fix the formatting and try again.")
+                history.add("user", "Output was unreadable JSON. Output ONLY valid JSON.")
 
             except Exception as e:
                 logger.error(f"Unexpected error: {e}")
-                # For network errors, we might just sleep and retry without updating history
                 time.sleep(1)
 
         raise Exception(f"Failed to generate valid {pydantic_model.__name__} after {retries} attempts.")
-
-
-# Example Usage
-if __name__ == "__main__":
-    # Define a simple model for testing
-    class RPGItem(BaseModel):
-        name: str
-        damage: int
-        is_magic: bool
-
-    gen = Generator()
-    
-    try:
-        item = gen.generate_one_shot(
-            RPGItem, 
-            prompt="A legendary fire sword", 
-            language="Spanish"
-        )
-        logger.info("\nSUCCESS:")
-        logger.info(item.model_dump_json(indent=2))
-    except Exception as e:
-        logger.error(f"FAILED: {e}")

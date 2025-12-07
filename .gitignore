@@ -11,3 +11,4 @@ _*
 data
 ЛП/.env
 .log
+*.db
