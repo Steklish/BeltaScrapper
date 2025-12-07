@@ -62,4 +62,4 @@ def get_logger(name: str) -> logging.Logger:
     return logging.getLogger(name)
 
 # Set up default logging configuration
-LoggerConfig.setup_logging(log_file='application.log')
+LoggerConfig.setup_logging(log_file='./log/application.log')
